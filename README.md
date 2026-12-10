@@ -1,0 +1,2 @@
+# SpaceSlot
+Classroom Availability Finder
