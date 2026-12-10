@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
   Edit3,
   Plus,
   RotateCcw,
@@ -23,17 +21,23 @@ import type {
   TimetableEntry,
   UserRole,
 } from '../../shared/types.ts';
+import { computeCampusAnalytics } from '../lib/analytics.ts';
 import { api } from '../lib/api.ts';
 import { AvailabilityFinder } from './AvailabilityFinder.tsx';
+import { CampusAnalyticsDashboard } from './CampusAnalyticsDashboard.tsx';
+import { ConflictAuditView } from './ConflictAuditView.tsx';
+import { ExportCenter } from './ExportCenter.tsx';
 import { TimetableExplorer } from './TimetableExplorer.tsx';
 
 export type AdminSectionTab =
   | 'overview'
+  | 'analytics'
   | 'conflicts'
   | 'timetables'
   | 'blocks-rooms'
   | 'courses-sections'
-  | 'faculty-users';
+  | 'faculty-users'
+  | 'exports';
 
 interface AdminDashboardProps {
   activeTab: AdminSectionTab;
@@ -512,6 +516,18 @@ export function AdminDashboard({
   }, [timetables, ttFilterSection, ttFilterDay, ttFilterRoom]);
 
   const criticalConflictCount = conflicts.filter((c) => c.severity === 'critical').length;
+  const quickAnalytics = useMemo(
+    () =>
+      computeCampusAnalytics({
+        blocks,
+        rooms,
+        sections,
+        faculty,
+        timetables,
+        conflicts,
+      }),
+    [blocks, rooms, sections, faculty, timetables, conflicts],
+  );
 
   return (
     <div className="space-y-6">
@@ -586,112 +602,67 @@ export function AdminDashboard({
             </button>
           </div>
 
+          <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-600">
+              <span className="font-semibold text-slate-900">Room Utilization Insight:</span>{' '}
+              <span className="font-mono tabular-nums font-semibold text-blue-800">
+                {quickAnalytics.overallUtilizationPct}%
+              </span>{' '}
+              weekly occupancy ({quickAnalytics.occupiedRoomPeriods} /{' '}
+              {quickAnalytics.totalWeeklyRoomPeriods} teachable room-periods)
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onTabChange('analytics')}
+                className="px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+              >
+                Open Campus Analytics →
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabChange('timetables')}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              >
+                Manage Timetables
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabChange('exports')}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              >
+                Export Center
+              </button>
+            </div>
+          </div>
+
           <AvailabilityFinder role="admin" blocks={blocks} refreshKey={refreshKey} />
         </div>
       )}
 
+      {/* TAB: CAMPUS ANALYTICS */}
+      {activeTab === 'analytics' && (
+        <CampusAnalyticsDashboard
+          blocks={blocks}
+          rooms={rooms}
+          sections={sections}
+          faculty={faculty}
+          timetables={timetables}
+          conflicts={conflicts}
+          onInspectConflicts={() => onTabChange('conflicts')}
+        />
+      )}
+
       {/* TAB 2: CONFLICTS */}
       {activeTab === 'conflicts' && (
-        <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900">
-                  Timetable Conflict Audit
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Automatically compares room assignments and section timings across all uploaded timetables.
-                </p>
-              </div>
-              <div className="text-xs font-mono tabular-nums text-slate-600">
-                {criticalConflictCount} Critical · {conflicts.length - criticalConflictCount} Shared Library Notices
-              </div>
-            </div>
-
-            {conflicts.length === 0 ? (
-              <div className="mt-6 p-6 bg-emerald-50 border border-emerald-200 rounded-md flex items-center gap-3 text-sm text-emerald-900">
-                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-                <span>Zero room or section conflicts detected across all timetables.</span>
-              </div>
-            ) : (
-              <div className="mt-5 space-y-3">
-                {conflicts.map((conflict) => (
-                  <div
-                    key={conflict.id}
-                    className={`border rounded-lg p-4 ${
-                      conflict.severity === 'critical'
-                        ? 'bg-amber-50/50 border-amber-300'
-                        : 'bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <AlertTriangle
-                          className={`w-4 h-4 shrink-0 ${
-                            conflict.severity === 'critical' ? 'text-amber-700' : 'text-slate-500'
-                          }`}
-                        />
-                        <span className="text-sm font-semibold text-slate-900">
-                          {conflict.roomLabel}
-                        </span>
-                        <span className="text-xs text-slate-500">·</span>
-                        <span className="text-xs font-mono tabular-nums text-slate-700">
-                          {conflict.day} {conflict.startTime}–{conflict.endTime}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-xs font-semibold ${
-                          conflict.severity === 'critical' ? 'text-amber-800' : 'text-slate-600'
-                        }`}
-                      >
-                        {conflict.severity === 'critical'
-                          ? 'Critical Room Overlap'
-                          : 'Shared Library Facility'}
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-xs text-slate-700">{conflict.description}</p>
-
-                    <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      {conflict.entries.map((entry) => (
-                        <div
-                          key={entry.id}
-                          className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between gap-2"
-                        >
-                          <div className="text-xs">
-                            <div className="font-semibold text-slate-900">
-                              {entry.academicYear} · {entry.sectionName} — {entry.subject}
-                            </div>
-                            <div className="text-slate-500 font-mono tabular-nums mt-0.5">
-                              {entry.day} {entry.startTime}–{entry.endTime}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => openEditSessionModal(entry)}
-                              className="px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 border border-blue-200 rounded cursor-pointer"
-                            >
-                              Reassign
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSession(entry.id)}
-                              className="p-1.5 text-rose-700 hover:bg-rose-50 border border-rose-200 rounded cursor-pointer"
-                              aria-label="Delete conflicting session"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <ConflictAuditView
+          conflicts={conflicts}
+          blocks={blocks}
+          rooms={rooms}
+          sections={sections}
+          onEditEntry={openEditSessionModal}
+          onDeleteEntry={handleDeleteSession}
+        />
       )}
 
       {/* TAB 3: TIMETABLES */}
@@ -1559,6 +1530,19 @@ export function AdminDashboard({
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB: EXPORT CENTER */}
+      {activeTab === 'exports' && (
+        <ExportCenter
+          role="admin"
+          blocks={blocks}
+          rooms={rooms}
+          sections={sections}
+          faculty={faculty}
+          timetables={timetables}
+          conflicts={conflicts}
+        />
       )}
 
       {/* MODAL: ADD / EDIT TIMETABLE SESSION */}

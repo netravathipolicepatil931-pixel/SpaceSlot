@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   AlertTriangle,
+  BarChart3,
   Building2,
   CalendarDays,
   Compass,
+  Download,
   FolderKanban,
   LayoutGrid,
   LogOut,
   Menu,
+  Star,
   Users,
   X,
 } from 'lucide-react';
@@ -17,11 +20,13 @@ import { api, setPortalAccessToken, type UniversityPayload } from './lib/api.ts'
 import { supabase } from './lib/supabase.ts';
 import { AdminDashboard, type AdminSectionTab } from './components/AdminDashboard.tsx';
 import { AvailabilityFinder } from './components/AvailabilityFinder.tsx';
+import { ExportCenter } from './components/ExportCenter.tsx';
 import { LoginView } from './components/LoginView.tsx';
+import { RoleWorkspaceOverview } from './components/RoleWorkspaceOverview.tsx';
 import { TimetableExplorer } from './components/TimetableExplorer.tsx';
 
-type FacultyTab = 'availability' | 'timetables';
-type StudentTab = 'availability';
+type FacultyTab = 'workspace' | 'availability' | 'timetables' | 'exports';
+type StudentTab = 'workspace' | 'availability' | 'favourites' | 'exports';
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -31,7 +36,7 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [adminTab, setAdminTab] = useState<AdminSectionTab>('overview');
-  const [facultyTab, setFacultyTab] = useState<FacultyTab>('availability');
+  const [facultyTab, setFacultyTab] = useState<FacultyTab>('workspace');
   const [studentTab, setStudentTab] = useState<StudentTab>('availability');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -217,18 +222,27 @@ export default function App() {
     user.role === 'admin'
       ? [
           { id: 'overview' as const, label: 'Availability & Overview', icon: Compass },
+          { id: 'analytics' as const, label: 'Campus Analytics', icon: BarChart3 },
           { id: 'conflicts' as const, label: 'Conflict Audit', icon: AlertTriangle },
           { id: 'timetables' as const, label: 'Timetables', icon: CalendarDays },
           { id: 'blocks-rooms' as const, label: 'Blocks & Rooms', icon: Building2 },
           { id: 'courses-sections' as const, label: 'Courses & Sections', icon: FolderKanban },
           { id: 'faculty-users' as const, label: 'Faculty & Accounts', icon: Users },
+          { id: 'exports' as const, label: 'Export Center', icon: Download },
         ]
       : user.role === 'faculty'
         ? [
-            { id: 'availability' as const, label: 'Room Availability', icon: Compass },
+            { id: 'workspace' as const, label: 'Faculty Workspace', icon: LayoutGrid },
+            { id: 'availability' as const, label: 'Smart Room Finder', icon: Compass },
             { id: 'timetables' as const, label: 'Timetables & Docs', icon: CalendarDays },
+            { id: 'exports' as const, label: 'Export Center', icon: Download },
           ]
-        : [{ id: 'availability' as const, label: 'Find Available Rooms', icon: LayoutGrid }];
+        : [
+            { id: 'availability' as const, label: 'Smart Room Finder', icon: Compass },
+            { id: 'workspace' as const, label: 'Today & Upcoming', icon: LayoutGrid },
+            { id: 'favourites' as const, label: 'Favourite Rooms', icon: Star },
+            { id: 'exports' as const, label: 'Export Center', icon: Download },
+          ];
 
   const activeNavId =
     user.role === 'admin' ? adminTab : user.role === 'faculty' ? facultyTab : studentTab;
@@ -378,18 +392,65 @@ export default function App() {
               onRefresh={loadUniversity}
             />
           ) : user.role === 'faculty' ? (
-            facultyTab === 'availability' ? (
+            facultyTab === 'workspace' ? (
+              <RoleWorkspaceOverview
+                user={user}
+                blocks={university.blocks}
+                rooms={university.rooms}
+                timetables={university.timetables}
+                sourceDocuments={university.sourceDocuments}
+                onNavigate={(tab) => setFacultyTab(tab as FacultyTab)}
+              />
+            ) : facultyTab === 'availability' ? (
               <AvailabilityFinder role="faculty" blocks={university.blocks} />
-            ) : (
+            ) : facultyTab === 'timetables' ? (
               <TimetableExplorer
                 sections={university.sections}
                 rooms={university.rooms}
                 timetables={university.timetables}
                 sourceDocuments={university.sourceDocuments}
               />
+            ) : (
+              <ExportCenter
+                role="faculty"
+                blocks={university.blocks}
+                rooms={university.rooms}
+                sections={university.sections}
+                faculty={university.faculty}
+                timetables={university.timetables}
+              />
             )
+          ) : studentTab === 'workspace' ? (
+            <RoleWorkspaceOverview
+              user={user}
+              blocks={university.blocks}
+              rooms={university.rooms}
+              timetables={university.timetables}
+              sourceDocuments={university.sourceDocuments}
+              onNavigate={(tab) => setStudentTab(tab as StudentTab)}
+            />
+          ) : studentTab === 'favourites' ? (
+            <AvailabilityFinder
+              key="student-favourites"
+              role="student"
+              blocks={university.blocks}
+              initialShowFavouritesOnly
+            />
+          ) : studentTab === 'exports' ? (
+            <ExportCenter
+              role="student"
+              blocks={university.blocks}
+              rooms={university.rooms}
+              sections={university.sections}
+              faculty={university.faculty}
+              timetables={university.timetables}
+            />
           ) : (
-            <AvailabilityFinder role="student" blocks={university.blocks} />
+            <AvailabilityFinder
+              key="student-finder"
+              role="student"
+              blocks={university.blocks}
+            />
           )}
         </main>
       </div>
