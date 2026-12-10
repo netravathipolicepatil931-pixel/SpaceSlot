@@ -1,0 +1,6 @@
+{
+  "name": "SpaceSlot",
+  "description": "Find Your Space. Save Your Time. University classroom availability finder across SVB and SMVB blocks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
